@@ -123,7 +123,16 @@ export function InputPage({ onSaved }: { onSaved: () => void }) {
         )}
         <ul className="divide-y divide-slate-100">
           {holdings.map((h) => (
-            <HoldingRow key={h.id} h={h} scale={scale} krwSuffix={krwSuffix} shares={shares} prev={prevOf(h.id)?.native} fx={settings.fxRate} />
+            <HoldingRow
+              key={h.id}
+              h={h}
+              scale={scale}
+              krwSuffix={krwSuffix}
+              shares={shares}
+              prev={prevOf(h.id)?.native}
+              fx={settings.fxRate}
+              waiting={missing.includes((h.ticker ?? '').toUpperCase())}
+            />
           ))}
         </ul>
         <QuickAdd />
@@ -161,7 +170,24 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   )
 }
 
-function HoldingRow({ h, scale, krwSuffix, shares, prev, fx }: { h: Holding; scale: number; krwSuffix: string; shares: boolean; prev?: number; fx: number }) {
+function HoldingRow({
+  h,
+  scale,
+  krwSuffix,
+  shares,
+  prev,
+  fx,
+  waiting,
+}: {
+  h: Holding
+  scale: number
+  krwSuffix: string
+  shares: boolean
+  prev?: number
+  fx: number
+  waiting: boolean
+}) {
+  const [code, setCode] = useState('')
   const update = usePortfolio((s) => s.updateHolding)
   const usd = h.currency === 'USD'
   const sc = usd ? 1 : scale
@@ -203,7 +229,15 @@ function HoldingRow({ h, scale, krwSuffix, shares, prev, fx }: { h: Holding; sca
           <div>
             <span className="label">
               현재가{' '}
-              {h.ticker && h.priceAt ? <span className="text-emerald-600">자동 {formatAt(h.priceAt)}</span> : <span className="text-slate-400">직접 입력</span>}
+              {h.ticker && h.priceAt ? (
+                <span className="text-emerald-600">자동 {formatAt(h.priceAt)}</span>
+              ) : waiting ? (
+                <span className="text-amber-600">시세 대기 중</span>
+              ) : h.ticker ? (
+                <span className="text-slate-400">불러오는 중…</span>
+              ) : (
+                <span className="text-amber-600">코드 필요</span>
+              )}
             </span>
             <NumberInput
               ariaLabel={`${h.name} 현재가`}
@@ -218,6 +252,21 @@ function HoldingRow({ h, scale, krwSuffix, shares, prev, fx }: { h: Holding; sca
             <b>{formatKRW(krw)}</b>
             <span className="text-slate-500">· {formatUSD(dollars)}</span>
           </div>
+          {!h.ticker && (
+            <form
+              className="col-span-2 flex items-center gap-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (code.trim()) update(h.id, { ticker: code.trim().toUpperCase() })
+              }}
+            >
+              <span className="flex-1">종목코드를 넣으면 현재가·환율이 자동으로 들어와요</span>
+              <input className="field w-24 py-1 text-left uppercase" placeholder="예: QLD" value={code} onChange={(e) => setCode(e.target.value)} aria-label={`${h.name} 종목코드`} />
+              <button className="btn-primary px-2.5 py-1 text-xs" type="submit">
+                적용
+              </button>
+            </form>
+          )}
         </div>
       ) : (
         <>

@@ -30,6 +30,15 @@ describe('applyPrices', () => {
     expect(usePortfolio.getState().settings.fxRate).toBe(1347.26)
   })
 
+  it('코드 칸이 비어 있어도 종목명이 코드면 시세를 찾고 코드를 채움', () => {
+    usePortfolio.getState().addHolding({ name: 'qqq', currency: 'KRW', targetPct: 100, value: 0, qty: 3, price: 0 })
+    usePortfolio.getState().applyPrices(file)
+    const h = usePortfolio.getState().holdings[0]
+    expect(h.ticker).toBe('QQQ')
+    expect(h.currency).toBe('USD')
+    expect(h.value).toBeCloseTo(2033.7)
+  })
+
   it('수량을 바꾸면 평가금액이 다시 계산됨', () => {
     const s = usePortfolio.getState()
     s.addHolding({ name: '삼성', ticker: '005930', currency: 'KRW', targetPct: 100, value: 0, qty: 1, price: 0 })

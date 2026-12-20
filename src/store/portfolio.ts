@@ -114,9 +114,11 @@ export const usePortfolio = create<Store>()(
         set((s) => {
           const fx = file.fx && file.fx.rate > 0 ? file.fx : null
           const holdings = s.holdings.map((h) => {
-            const q = file.quotes[normalizeTicker(h.ticker)]
+            // 코드 칸이 비어 있어도 종목명이 코드(예: QLD)면 그걸로 찾는다
+            const key = normalizeTicker(h.ticker) || normalizeTicker(h.name)
+            const q = file.quotes[key]
             if (!q) return h
-            const next: Holding = { ...h, price: q.price, currency: q.currency, priceAt: q.at }
+            const next: Holding = { ...h, ticker: key, price: q.price, currency: q.currency, priceAt: q.at }
             if (h.qty !== undefined && h.qty > 0) next.value = round2(q.price * h.qty)
             return next
           })
