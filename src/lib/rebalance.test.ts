@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildAssets, CASH_ID, needsRebalance, planDeposit, planStandard } from './rebalance'
+import { buildAssets, CASH_ID, driftAlerts, levels, needsRebalance, planDeposit, planStandard } from './rebalance'
 import { DEFAULT_SETTINGS } from './defaults'
 import type { Holding } from './types'
 
@@ -68,5 +68,32 @@ describe('planDeposit', () => {
     expect(p.rows[1].amount).toBeCloseTo(100)
     expect(p.rows[0].amount).toBeCloseTo(0)
     expect(p.rows[2].amount).toBeCloseTo(0)
+  })
+})
+
+describe('levels (두 단계 분리)', () => {
+  // 주식 80 : 현금 20 목표, 주식 안 A 80 / B 20
+  const s = { ...DEFAULT_SETTINGS, stockPct: 80 }
+  const assets = buildAssets([H('A', 80, 600), H('B', 20, 200)], { krw: 200, usd: 0 }, s)
+  const lv = levels(planStandard(assets))
+  it('1단계: 주식 전체 vs 현금 (전체 자산 기준)', () => {
+    expect(lv.stock.currentPct).toBeCloseTo(80)
+    expect(lv.stock.targetPct).toBeCloseTo(80)
+    expect(lv.stock.driftPp).toBeCloseTo(0)
+    expect(lv.cash.currentPct).toBeCloseTo(20)
+  })
+  it('2단계: 주식 안에서 종목 비중 (주식 = 100%)', () => {
+    expect(lv.items[0].inCurrentPct).toBeCloseTo(75)
+    expect(lv.items[0].inTargetPct).toBeCloseTo(80)
+    expect(lv.items[0].inDriftPp).toBeCloseTo(-5)
+    expect(lv.items[1].inTargetPct).toBeCloseTo(20)
+    expect(lv.maxInner!.id).toBe('A')
+  })
+  it('종목 매매 합계 = 1단계 주식 금액', () => {
+    expect(lv.items.reduce((a, r) => a + r.amount, 0)).toBeCloseTo(lv.stock.amount)
+    expect(lv.items[0].amount).toBeCloseTo(40) // 목표 640
+  })
+  it('경고는 단계별로 판단', () => {
+    expect(driftAlerts(lv, 1000, 5)).toEqual({ classOver: false, innerOver: true })
   })
 })

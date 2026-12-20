@@ -26,7 +26,7 @@ const readHash = (): Tab => {
 export default function App() {
   const [tab, setTab] = useState<Tab>(readHash)
   const [toast, setToast] = useState<string | null>(null)
-  const { drift, daysLeft, due, plan, today } = useDerived()
+  const { drift, classOver, innerOver, levels: lv, daysLeft, due, plan, today } = useDerived()
   const notify = usePortfolio((s) => s.settings.notify)
   const tolerance = usePortfolio((s) => s.settings.tolerance)
   const hasData = plan.total > 0
@@ -105,7 +105,9 @@ export default function App() {
           <div className="flex flex-wrap gap-1.5">
             {hasData && drift && (
               <button onClick={() => go('rebalance')} className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800 ring-1 ring-amber-300">
-                ⚠ 리밸런싱 필요 · {plan.maxDrift?.name} {formatPp(plan.maxDrift?.driftPp ?? 0)}
+                ⚠ 리밸런싱 필요 ·{' '}
+                {classOver ? `주식 ${formatPp(lv.stock.driftPp)}` : `${lv.maxInner?.name} ${formatPp(lv.maxInner?.inDriftPp ?? 0)}`}
+                {classOver && innerOver ? ' 외' : ''}
               </button>
             )}
             {hasData && !drift && (

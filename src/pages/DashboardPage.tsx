@@ -16,14 +16,13 @@ export function DashboardPage() {
   const settings = usePortfolio((s) => s.settings)
   const snapshots = usePortfolio((s) => s.snapshots)
   const removeSnap = usePortfolio((s) => s.deleteSnapshot)
-  const { plan, total, stockPctNow, daysLeft, due } = d
+  const { total, stockPctNow, daysLeft, due, levels: lv } = d
 
   const classData = [
     { name: '목표', 주식: settings.stockPct, 현금: 100 - settings.stockPct },
     { name: '현재', 주식: +stockPctNow.toFixed(1), 현금: +(100 - stockPctNow).toFixed(1) },
   ]
-  const stockRows = plan.rows.filter((r) => !r.isCash)
-  const holdData = stockRows.map((r) => ({ name: r.name, 목표: +r.targetPct.toFixed(1), 현재: +r.currentPct.toFixed(1), drift: r.driftPp }))
+  const holdData = lv.items.map((r) => ({ name: r.name, 목표: +r.inTargetPct.toFixed(1), 현재: +r.inCurrentPct.toFixed(1), drift: r.inDriftPp }))
   const hist = snapshots.map((s) => ({
     date: s.date.slice(2).replace(/-/g, '.'),
     총자산: Math.round(s.total),
@@ -35,20 +34,21 @@ export function DashboardPage() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="총자산" value={formatCompact(total)} sub={formatKRW(total)} />
         <Stat
-          label="주식 / 현금 (현재)"
+          label="① 주식 : 현금"
+          tone={d.classOver ? 'warn' : 'default'}
           value={`${stockPctNow.toFixed(1)} : ${(100 - stockPctNow).toFixed(1)}`}
-          sub={`목표 ${settings.stockPct} : ${100 - settings.stockPct}`}
+          sub={`목표 ${settings.stockPct} : ${100 - settings.stockPct} · 괴리 ${formatPp(lv.stock.driftPp)}`}
         />
         <Stat
-          label="최대 괴리"
-          tone={d.drift ? 'warn' : 'default'}
-          value={plan.maxDrift ? formatPp(plan.maxDrift.driftPp) : '-'}
-          sub={plan.maxDrift ? `${plan.maxDrift.name} · 허용 ±${settings.tolerance}%p` : '데이터 없음'}
+          label="② 종목 최대 괴리 (주식 내)"
+          tone={d.innerOver ? 'warn' : 'default'}
+          value={lv.maxInner ? formatPp(lv.maxInner.inDriftPp) : '-'}
+          sub={lv.maxInner ? `${lv.maxInner.name} · 허용 ±${settings.tolerance}%p` : '데이터 없음'}
         />
         <Stat label="다음 리밸런싱" tone={daysLeft <= 0 ? 'warn' : 'default'} value={dDayLabel(daysLeft)} sub={todayISO(due)} />
       </div>
 
-      <Section title="주식 vs 현금 — 목표와 현재">
+      <Section title="① 주식 vs 현금 — 목표와 현재 (전체 자산 기준)">
         <div className="h-36">
           <ResponsiveContainer>
             <BarChart data={classData} layout="vertical" margin={{ left: 0, right: 16 }} barCategoryGap={10}>
@@ -67,7 +67,7 @@ export function DashboardPage() {
         </div>
       </Section>
 
-      <Section title="종목별 비중 — 목표 vs 현재 (전체 자산 대비 %)">
+      <Section title="② 주식 안 종목 비중 — 목표 vs 현재 (주식 = 100%)">
         {holdData.length === 0 ? (
           <p className="text-sm text-slate-500">종목을 추가하면 표시돼요.</p>
         ) : (

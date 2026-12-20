@@ -31,7 +31,7 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-4">
-      <Section title="대분류 목표 비중">
+      <Section title="① 주식 vs 현금 목표 비중 (전체 자산 기준)">
         <div className="flex items-center gap-3">
           <span className="w-16 text-sm font-semibold text-blue-700">주식</span>
           <input
@@ -61,7 +61,7 @@ export function SettingsPage() {
       </Section>
 
       <Section
-        title="종목별 목표 비중 (주식 = 100%)"
+        title="② 주식 안 종목 목표 비중 (주식 = 100%)"
         right={
           <div className="flex items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${diff === 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
@@ -108,7 +108,6 @@ export function SettingsPage() {
                   />
                   <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>
                 </div>
-                <span className="w-20 text-xs text-slate-500 tabular-nums">전체 {((settings.stockPct * (h.targetPct || 0)) / 100).toFixed(1)}%</span>
               </div>
               <div className="flex justify-end gap-1">
                 <IconBtn label="위로" onClick={() => s.moveHolding(h.id, -1)} disabled={i === 0}>
@@ -140,7 +139,7 @@ export function SettingsPage() {
       <Section title="괴리 경고 · 환율">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block">
-            <span className="label">허용 오차 (이만큼 벗어나면 "리밸런싱 필요")</span>
+            <span className="label">허용 오차 (① 주식/현금, ② 종목 비중 중 하나라도 이만큼 벗어나면 "리밸런싱 필요")</span>
             <div className="mt-1 flex items-center gap-2">
               <input type="range" min={1} max={15} step={0.5} value={settings.tolerance} onChange={(e) => s.updateSettings({ tolerance: +e.target.value })} className="flex-1 accent-blue-700" />
               <b className="w-16 text-right tabular-nums">±{settings.tolerance}%p</b>

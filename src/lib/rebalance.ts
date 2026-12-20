@@ -153,3 +153,69 @@ export function planDeposit(assets: Asset[], deposit: number): Plan {
 export function needsRebalance(plan: Plan, tolerance: number): boolean {
   return plan.maxDrift !== null && Math.abs(plan.maxDrift.driftPp) >= tolerance
 }
+
+/** 1단계: 주식 전체 vs 현금 */
+export interface ClassLevel {
+  current: number
+  target: number
+  currentPct: number
+  targetPct: number
+  driftPp: number
+  /** + 늘리기 / - 줄이기 (원화) */
+  amount: number
+}
+
+/** 2단계: 주식 안에서 종목끼리 (주식 전체 = 100%) */
+export interface InnerRow extends ActionRow {
+  /** 주식 전체 대비 현재 비중 */
+  inCurrentPct: number
+  /** 주식 전체 대비 목표 비중 */
+  inTargetPct: number
+  inDriftPp: number
+}
+
+export interface Levels {
+  stock: ClassLevel
+  cash: ClassLevel
+  items: InnerRow[]
+  /** 주식 안에서 가장 많이 벗어난 종목 */
+  maxInner: InnerRow | null
+}
+
+/**
+ * 계획을 두 단계로 나눠 본다.
+ * 1단계는 전체 자산 기준(주식 vs 현금), 2단계는 주식 총액 기준(종목끼리).
+ * 종목별 매매 금액은 두 단계를 한 번에 맞추는 금액이며, 그 합이 1단계 주식 금액과 같다.
+ */
+export function levels(plan: Plan): Levels {
+  const stockRows = plan.rows.filter((r) => !r.isCash)
+  const cashRow = plan.rows.find((r) => r.isCash)
+  const level = (rows: ActionRow[]): ClassLevel => {
+    const current = rows.reduce((s, r) => s + r.current, 0)
+    const target = rows.reduce((s, r) => s + r.target, 0)
+    const currentPct = plan.total > 0 ? (current / plan.total) * 100 : 0
+    const targetPct = rows.reduce((s, r) => s + r.targetPct, 0)
+    return { current, target, currentPct, targetPct, driftPp: currentPct - targetPct, amount: rows.reduce((s, r) => s + r.amount, 0) }
+  }
+  const stock = level(stockRows)
+  const cash = level(cashRow ? [cashRow] : [])
+  const items: InnerRow[] = stockRows.map((r) => {
+    const inCurrentPct = stock.current > 0 ? (r.current / stock.current) * 100 : 0
+    const inTargetPct = stock.target > 0 ? (r.target / stock.target) * 100 : 0
+    return { ...r, inCurrentPct, inTargetPct, inDriftPp: inCurrentPct - inTargetPct }
+  })
+  const maxInner =
+    stock.current > 0
+      ? items.reduce<InnerRow | null>((b, r) => (b === null || Math.abs(r.inDriftPp) > Math.abs(b.inDriftPp) ? r : b), null)
+      : null
+  return { stock, cash, items, maxInner }
+}
+
+/** 어느 단계에서 허용 오차를 넘었는지 */
+export function driftAlerts(lv: Levels, total: number, tolerance: number) {
+  if (total <= 0) return { classOver: false, innerOver: false }
+  return {
+    classOver: Math.abs(lv.stock.driftPp) >= tolerance,
+    innerOver: lv.maxInner !== null && Math.abs(lv.maxInner.inDriftPp) >= tolerance,
+  }
+}
