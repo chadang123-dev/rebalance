@@ -1,0 +1,226 @@
+import { useState } from 'react'
+import { usePortfolio } from '../store/portfolio'
+import { NumberInput } from '../components/NumberInput'
+import { Segmented } from '../components/ui'
+import { formatCompact, formatMoney } from '../lib/money'
+import { diffDays, parseISO } from '../lib/schedule'
+import { useDerived } from '../useDerived'
+import type { Currency, Holding } from '../lib/types'
+
+export function InputPage({ onSaved }: { onSaved: () => void }) {
+  const s = usePortfolio()
+  const { total, stockPctNow } = useDerived()
+  const { settings, holdings, cash, snapshots } = s
+  const last = snapshots[snapshots.length - 1]
+  const scale = settings.inputUnit === 'man' ? 10_000 : 1
+  const krwSuffix = settings.inputUnit === 'man' ? '만원' : '원'
+  const shares = settings.inputMode === 'shares'
+  const hasUsd = settings.useUsd || holdings.some((h) => h.currency === 'USD')
+
+  const prevOf = (id: string) => last?.items.find((i) => i.id === id)
+
+  return (
+    <div className="space-y-4 pb-28">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-sm text-slate-500">
+          {last ? (
+            <>
+              마지막 입력 <b className="text-slate-700">{last.date.slice(5).replace('-', '/')}</b> · {diffDays(new Date(), parseISO(last.date))}일 전
+            </>
+          ) : (
+            '아직 저장한 기록이 없어요'
+          )}
+        </div>
+        <div className="flex gap-2">
+          <Segmented
+            size="sm"
+            value={settings.inputMode}
+            onChange={(v) => s.updateSettings({ inputMode: v })}
+            options={[
+              { value: 'simple', label: '간편' },
+              { value: 'shares', label: '주수' },
+            ]}
+          />
+          <Segmented
+            size="sm"
+            value={settings.inputUnit}
+            onChange={(v) => s.updateSettings({ inputUnit: v })}
+            options={[
+              { value: 'won', label: '원' },
+              { value: 'man', label: '만원' },
+            ]}
+          />
+        </div>
+      </div>
+
+      {/* 현금 */}
+      <section className="card space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold text-slate-700">현금</h2>
+          <label className="flex items-center gap-2 text-xs text-slate-500">
+            <input type="checkbox" checked={settings.useUsd} onChange={(e) => s.updateSettings({ useUsd: e.target.checked })} />
+            달러 함께 관리
+          </label>
+        </div>
+        <Row label="원화 현금">
+          <NumberInput ariaLabel="원화 현금" value={cash.krw} scale={scale} suffix={krwSuffix} onChange={(n) => s.setCash({ krw: n })} />
+        </Row>
+        {settings.useUsd && (
+          <Row label="달러 현금">
+            <NumberInput ariaLabel="달러 현금" value={cash.usd} decimals={2} suffix="USD" onChange={(n) => s.setCash({ usd: n })} />
+          </Row>
+        )}
+        {hasUsd && (
+          <Row label="환율 (원/$)">
+            <NumberInput ariaLabel="USD/KRW 환율" value={settings.fxRate} decimals={2} suffix="원" onChange={(n) => s.updateSettings({ fxRate: n })} />
+          </Row>
+        )}
+        <p className="text-[11px] text-slate-400">팁: "2340만", "1.2억"처럼 입력해도 돼요. Enter를 누르면 다음 칸으로 넘어갑니다.</p>
+      </section>
+
+      {/* 종목 */}
+      <section className="card">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="text-sm font-bold text-slate-700">종목 {shares ? '(현재가 × 수량)' : '(평가금액)'}</h2>
+          <span className="text-xs text-slate-400">이름·목표 비중은 설정 탭에서</span>
+        </div>
+        {holdings.length === 0 && (
+          <div className="rounded-xl bg-slate-50 p-4 text-center text-sm text-slate-500">
+            아직 종목이 없어요. 아래에서 추가하거나
+            <button className="ml-1 font-semibold text-blue-700 underline" onClick={s.loadSample}>
+              예시 데이터로 둘러보기
+            </button>
+          </div>
+        )}
+        <ul className="divide-y divide-slate-100">
+          {holdings.map((h) => (
+            <HoldingRow key={h.id} h={h} scale={scale} krwSuffix={krwSuffix} shares={shares} prev={prevOf(h.id)?.native} />
+          ))}
+        </ul>
+        <QuickAdd />
+      </section>
+
+      {/* 하단 고정 저장 바 */}
+      <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+4rem)] z-10 px-3 md:bottom-4 md:left-56">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur">
+          <div className="text-sm">
+            <div className="text-xs text-slate-500">총자산 · 주식 {stockPctNow.toFixed(1)}%</div>
+            <div className="text-lg font-bold tabular-nums">{formatCompact(total)}</div>
+          </div>
+          <button
+            className="btn-primary px-5 py-3"
+            disabled={total <= 0}
+            onClick={() => {
+              s.saveSnapshot()
+              onSaved()
+            }}
+          >
+            저장 & 리밸런싱 보기
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[6.5rem_1fr] items-center gap-3">
+      <span className="text-sm text-slate-600">{label}</span>
+      {children}
+    </div>
+  )
+}
+
+function HoldingRow({ h, scale, krwSuffix, shares, prev }: { h: Holding; scale: number; krwSuffix: string; shares: boolean; prev?: number }) {
+  const update = usePortfolio((s) => s.updateHolding)
+  const usd = h.currency === 'USD'
+  const sc = usd ? 1 : scale
+  const suffix = usd ? 'USD' : krwSuffix
+  const change = prev !== undefined && prev > 0 ? ((h.value - prev) / prev) * 100 : null
+  return (
+    <li className="py-3">
+      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+        <div className="min-w-0 truncate text-sm font-semibold">
+          {h.name}
+          {usd && <span className="ml-1.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">USD</span>}
+        </div>
+        <div className="shrink-0 text-[11px] text-slate-400 tabular-nums">
+          {prev !== undefined ? <>이전 {formatMoney(prev, h.currency)}</> : '이전 기록 없음'}
+          {change !== null && Math.abs(change) >= 0.05 && (
+            <span className={`ml-1 font-semibold ${change > 0 ? 'text-red-600' : 'text-blue-600'}`}>
+              {change > 0 ? '+' : ''}
+              {change.toFixed(1)}%
+            </span>
+          )}
+        </div>
+      </div>
+      {shares ? (
+        <div className="grid grid-cols-2 gap-2">
+          <NumberInput
+            ariaLabel={`${h.name} 현재가`}
+            value={h.price ?? 0}
+            scale={1}
+            decimals={usd ? 2 : 0}
+            suffix={usd ? '$/주' : '원/주'}
+            placeholder="현재가"
+            onChange={(n) => update(h.id, { price: n, qty: h.qty ?? 0 })}
+          />
+          <NumberInput
+            ariaLabel={`${h.name} 보유 수량`}
+            value={h.qty ?? 0}
+            decimals={4}
+            suffix="주"
+            placeholder="수량"
+            onChange={(n) => update(h.id, { qty: n, price: h.price ?? 0 })}
+          />
+          <div className="col-span-2 text-right text-xs text-slate-500 tabular-nums">= {formatMoney(h.value, h.currency)}</div>
+        </div>
+      ) : (
+        <NumberInput ariaLabel={`${h.name} 평가금액`} value={h.value} scale={sc} decimals={usd ? 2 : 0} suffix={suffix} onChange={(n) => update(h.id, { value: n })} />
+      )}
+    </li>
+  )
+}
+
+function QuickAdd() {
+  const add = usePortfolio((s) => s.addHolding)
+  const [name, setName] = useState('')
+  const [currency, setCurrency] = useState<Currency>('KRW')
+  const [open, setOpen] = useState(false)
+  if (!open)
+    return (
+      <button className="btn-ghost mt-3 w-full border-dashed" onClick={() => setOpen(true)}>
+        + 종목 추가
+      </button>
+    )
+  return (
+    <form
+      className="mt-3 flex flex-wrap gap-2 rounded-xl bg-slate-50 p-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!name.trim()) return
+        add({ name: name.trim(), currency, targetPct: 0, value: 0 })
+        setName('')
+      }}
+    >
+      <input autoFocus className="field min-w-0 flex-1 text-left" placeholder="종목명 (예: TIGER 미국나스닥100)" value={name} onChange={(e) => setName(e.target.value)} />
+      <Segmented
+        size="sm"
+        value={currency}
+        onChange={setCurrency}
+        options={[
+          { value: 'KRW', label: '원화' },
+          { value: 'USD', label: '달러' },
+        ]}
+      />
+      <button className="btn-primary" type="submit">
+        추가
+      </button>
+      <button className="btn-ghost" type="button" onClick={() => setOpen(false)}>
+        닫기
+      </button>
+      <p className="w-full text-[11px] text-slate-500">목표 비중은 0%로 추가돼요. 설정 탭에서 정하거나 "균등 분배"를 누르세요.</p>
+    </form>
+  )
+}

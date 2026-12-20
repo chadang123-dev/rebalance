@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  font-family: Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  /* 차트 색 (dataviz 기본 팔레트 slot 1·2 + 중립) */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --neutral-bar: #c3cad5;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+@utility card {
+  @apply rounded-2xl border border-slate-200 bg-white p-4 shadow-sm;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-1 rounded-xl px-3 py-2 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-40;
+}
+@utility btn-primary {
+  @apply btn bg-blue-700 text-white hover:bg-blue-800;
+}
+@utility btn-ghost {
+  @apply btn border border-slate-200 bg-white text-slate-700 hover:bg-slate-50;
+}
+@utility field {
+  @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-right tabular-nums outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100;
+}
+@utility label {
+  @apply text-xs font-medium text-slate-500;
+}
