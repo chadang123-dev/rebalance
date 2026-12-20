@@ -5,6 +5,7 @@ import { stockWeightsSum } from '../lib/rebalance'
 import { buildIcs, downloadText } from '../lib/ics'
 import { backupFilename, exportJson, importJson } from '../lib/backup'
 import { notificationsSupported, requestPermission } from '../lib/notify'
+import { TICKERS_EDIT_URL } from '../lib/prices'
 import { dDayLabel, describeRule, todayISO } from '../lib/schedule'
 import { useDerived } from '../useDerived'
 import type { Currency, ScheduleRule } from '../lib/types'
@@ -75,7 +76,16 @@ export function SettingsPage() {
         <ul className="space-y-2">
           {holdings.map((h, i) => (
             <li key={h.id} className="grid grid-cols-[1fr_auto] items-center gap-2 rounded-xl border border-slate-100 p-2 sm:grid-cols-[1fr_auto_auto_auto]">
-              <input className="field text-left" value={h.name} aria-label="종목명" onChange={(e) => s.updateHolding(h.id, { name: e.target.value })} />
+              <div className="flex min-w-0 gap-2">
+                <input className="field min-w-0 flex-1 text-left" value={h.name} aria-label="종목명" onChange={(e) => s.updateHolding(h.id, { name: e.target.value })} />
+                <input
+                  className="field w-24 text-left uppercase"
+                  value={h.ticker ?? ''}
+                  placeholder="코드"
+                  aria-label={`${h.name} 종목코드`}
+                  onChange={(e) => s.updateHolding(h.id, { ticker: e.target.value.trim().toUpperCase() || undefined })}
+                />
+              </div>
               <Segmented<Currency>
                 size="sm"
                 value={h.currency}
@@ -114,10 +124,17 @@ export function SettingsPage() {
             </li>
           ))}
         </ul>
-        <button className="btn-ghost mt-3 w-full border-dashed" onClick={() => s.addHolding({ name: '새 종목', currency: 'KRW', targetPct: 0, value: 0 })}>
+        <button className="btn-ghost mt-3 w-full border-dashed" onClick={() => s.addHolding({ name: '새 종목', currency: 'KRW', targetPct: 0, value: 0, qty: 0, price: 0 })}>
           + 종목 추가
         </button>
-        <p className="mt-2 text-[11px] text-slate-500">합계가 100%가 아니어도 계산은 비율대로 맞춰서 해요. 그래도 100%로 맞춰 두는 걸 권장합니다.</p>
+        <p className="mt-2 text-[11px] text-slate-500">
+          종목코드(국내 6자리, 미국 티커)를 넣으면 현재가가 자동으로 들어와요. 처음 쓰는 코드는{' '}
+          <a className="font-semibold text-blue-700 underline" href={TICKERS_EDIT_URL} target="_blank" rel="noreferrer">
+            종목코드 목록
+          </a>
+          에도 한 줄 추가해 주세요.
+        </p>
+        <p className="mt-1 text-[11px] text-slate-500">합계가 100%가 아니어도 계산은 비율대로 맞춰서 해요. 그래도 100%로 맞춰 두는 걸 권장합니다.</p>
       </Section>
 
       <Section title="괴리 경고 · 환율">
@@ -130,13 +147,19 @@ export function SettingsPage() {
             </div>
           </label>
           <label className="block">
-            <span className="label">USD/KRW 환율</span>
+            <span className="label">
+              USD/KRW 환율 {settings.autoPrice ? '(자동)' : '(직접 입력)'}
+            </span>
             <div className="mt-1 flex items-center gap-2">
               <input type="number" className="field" value={settings.fxRate || ''} onChange={(e) => s.updateSettings({ fxRate: +e.target.value || 0 })} />
               <label className="flex shrink-0 items-center gap-1 text-xs text-slate-600">
                 <input type="checkbox" checked={settings.useUsd} onChange={(e) => s.updateSettings({ useUsd: e.target.checked })} /> 달러 현금
               </label>
             </div>
+          </label>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" checked={settings.autoPrice} onChange={(e) => s.updateSettings({ autoPrice: e.target.checked })} />
+            앱을 열 때 현재가·환율 자동 반영 (장중 30분마다 수집된 시세, 최대 30분~1시간 늦을 수 있음)
           </label>
         </div>
       </Section>

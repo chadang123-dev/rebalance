@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Cash, Holding, PortfolioData, RebalanceRecord, Settings, Snapshot } from '../lib/types'
-import { emptyData, newId, sampleHoldings } from '../lib/defaults'
+import { DEFAULT_SETTINGS, emptyData, newId, sampleHoldings } from '../lib/defaults'
+import { normalizeTicker, type PriceFile } from '../lib/prices'
 import { toKRW } from '../lib/money'
 import { todayISO } from '../lib/schedule'
 
@@ -18,6 +19,9 @@ interface Actions {
   deleteSnapshot: (id: string) => void
   completeRebalance: (rec: Omit<RebalanceRecord, 'id' | 'date'>) => void
   replaceAll: (data: PortfolioData) => void
+  /** 자동 시세 반영: 종목코드가 있는 종목의 현재가·통화, 그리고 환율 */
+  applyPrices: (file: PriceFile) => void
+  prices: PriceFile | null
   loadSample: () => void
   resetAll: () => void
 }
@@ -104,6 +108,25 @@ export const usePortfolio = create<Store>()(
 
       replaceAll: (data) => set(() => ({ ...data })),
 
+      prices: null,
+
+      applyPrices: (file) =>
+        set((s) => {
+          const fx = file.fx && file.fx.rate > 0 ? file.fx : null
+          const holdings = s.holdings.map((h) => {
+            const q = file.quotes[normalizeTicker(h.ticker)]
+            if (!q) return h
+            const next: Holding = { ...h, price: q.price, currency: q.currency, priceAt: q.at }
+            if (h.qty !== undefined && h.qty > 0) next.value = round2(q.price * h.qty)
+            return next
+          })
+          return {
+            prices: file,
+            holdings,
+            settings: fx ? { ...s.settings, fxRate: Math.round(fx.rate * 100) / 100, fxAt: fx.at } : s.settings,
+          }
+        }),
+
       loadSample: () =>
         set((s) => ({
           holdings: sampleHoldings(),
@@ -115,7 +138,18 @@ export const usePortfolio = create<Store>()(
     }),
     {
       name: 'rebalance-v1',
-      version: 1,
+      version: 2,
+      migrate: (persisted, version) => {
+        const p = persisted as PortfolioData
+        if (version < 2 && p?.settings) {
+          // v2: 수량 입력이 기본, 자동 시세 켜기
+          p.settings = { ...DEFAULT_SETTINGS, ...p.settings, inputMode: 'shares', autoPrice: true }
+          p.holdings = (p.holdings ?? []).map((h) =>
+            h.qty === undefined && h.price && h.price > 0 ? { ...h, qty: Math.round((h.value / h.price) * 10000) / 10000 } : h,
+          )
+        }
+        return p as unknown as Store
+      },
       partialize: (s) => ({
         settings: s.settings,
         holdings: s.holdings,

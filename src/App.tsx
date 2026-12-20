@@ -6,6 +6,7 @@ import { SettingsPage } from './pages/SettingsPage'
 import { usePortfolio } from './store/portfolio'
 import { useDerived } from './useDerived'
 import { maybeNotify } from './lib/notify'
+import { fetchPrices } from './lib/prices'
 import { dDayLabel, todayISO } from './lib/schedule'
 import { formatPp } from './lib/money'
 
@@ -29,6 +30,25 @@ export default function App() {
   const notify = usePortfolio((s) => s.settings.notify)
   const tolerance = usePortfolio((s) => s.settings.tolerance)
   const hasData = plan.total > 0
+  const autoPrice = usePortfolio((s) => s.settings.autoPrice)
+  const tickersKey = usePortfolio((s) => s.holdings.map((h) => h.ticker ?? '').join(','))
+
+  // 앱을 열 때, 다시 화면으로 돌아올 때, 종목코드가 바뀔 때 시세 반영
+  useEffect(() => {
+    if (!autoPrice) return
+    let alive = true
+    const load = () =>
+      fetchPrices().then((file) => {
+        if (alive && file) usePortfolio.getState().applyPrices(file)
+      })
+    load()
+    const onVis = () => document.visibilityState === 'visible' && load()
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      alive = false
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [autoPrice, tickersKey])
 
   useEffect(() => {
     const on = () => setTab(readHash())

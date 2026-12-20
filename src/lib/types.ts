@@ -12,6 +12,10 @@ export interface Holding {
   price?: number
   /** 주수 모드: 보유 수량 */
   qty?: number
+  /** 자동 시세용 종목코드 (예: 005930, QQQ) */
+  ticker?: string
+  /** 현재가 기준 시각 (자동 시세면 ISO 시각) */
+  priceAt?: string
 }
 
 export type ScheduleRule =
@@ -36,6 +40,10 @@ export interface Settings {
   inputMode: InputMode
   inputUnit: InputUnit
   notify: boolean
+  /** 앱을 열 때 현재가·환율 자동 반영 */
+  autoPrice: boolean
+  /** 환율 기준 시각 */
+  fxAt?: string
 }
 
 export interface Cash {

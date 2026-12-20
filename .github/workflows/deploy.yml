@@ -1,8 +1,14 @@
-# GitHub Pages 배포: main에 푸시하면 자동 배포
+# GitHub Pages 배포 + 시세 수집
+# - main에 푸시하면 배포
+# - 장중 30분마다 tickers.txt 종목의 현재가·환율을 받아 prices.json으로 함께 배포
+#   (국내 09:00~15:30 KST = 00~06 UTC, 미국 장 13~21 UTC, 평일)
 name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '*/30 0-6 * * 1-5'
+    - cron: '*/30 13-21 * * 1-5'
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +31,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: 시세 수집
+        run: node scripts/fetch-prices.mjs public/prices.json
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
