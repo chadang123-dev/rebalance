@@ -19,6 +19,11 @@ interface Actions {
   deleteSnapshot: (id: string) => void
   completeRebalance: (rec: Omit<RebalanceRecord, 'id' | 'date'>) => void
   replaceAll: (data: PortfolioData) => void
+  /**
+   * 리밸런싱 결과를 보유 현황에 반영한다.
+   * changes: 종목별 주수 변화(수량 모드) 또는 원화 금액 변화(금액 모드), cashDelta: 원화 현금 변화
+   */
+  applyExecution: (changes: { id: string; dShares?: number; dKRW: number }[], cashDelta: number) => void
   /** 자동 시세 반영: 종목코드가 있는 종목의 현재가·통화, 그리고 환율 */
   applyPrices: (file: PriceFile) => void
   prices: PriceFile | null
@@ -30,6 +35,7 @@ export type Store = PortfolioData & Actions
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 const round2 = (n: number) => Math.round(n * 100) / 100
+const round4 = (n: number) => Math.round(n * 10000) / 10000
 
 export function snapshotOf(s: PortfolioData, date = todayISO()): Snapshot {
   const fx = s.settings.fxRate
@@ -43,6 +49,12 @@ export function snapshotOf(s: PortfolioData, date = todayISO()): Snapshot {
   const stockValue = items.reduce((a, i) => a + i.value, 0)
   const cashValue = s.cash.krw + (s.settings.useUsd ? s.cash.usd * fx : 0)
   return { id: newId(), date, items, stockValue, cashValue, total: stockValue + cashValue }
+}
+
+/** 저장된 데이터와 합치기: 새로 생긴 설정 항목은 기본값으로 채운다 (하위 호환) */
+export function mergePersisted(persisted: unknown, current: Store): Store {
+  const p = (persisted ?? {}) as Partial<PortfolioData>
+  return { ...current, ...p, settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) } }
 }
 
 export const usePortfolio = create<Store>()(
@@ -110,6 +122,22 @@ export const usePortfolio = create<Store>()(
 
       prices: null,
 
+      applyExecution: (changes, cashDelta) =>
+        set((s) => {
+          const fx = s.settings.fxRate || 0
+          const holdings = s.holdings.map((h) => {
+            const c = changes.find((x) => x.id === h.id)
+            if (!c) return h
+            if (c.dShares !== undefined && h.price && h.price > 0) {
+              const qty = round4((h.qty ?? 0) + c.dShares)
+              return { ...h, qty, value: round2(h.price * qty) }
+            }
+            const dNative = h.currency === 'USD' ? (fx > 0 ? c.dKRW / fx : 0) : c.dKRW
+            return { ...h, value: Math.max(0, round2(h.value + dNative)) }
+          })
+          return { holdings, cash: { ...s.cash, krw: Math.max(0, Math.round(s.cash.krw + cashDelta)) } }
+        }),
+
       applyPrices: (file) =>
         set((s) => {
           const fx = file.fx && file.fx.rate > 0 ? file.fx : null
@@ -118,7 +146,7 @@ export const usePortfolio = create<Store>()(
             const key = normalizeTicker(h.ticker) || normalizeTicker(h.name)
             const q = file.quotes[key]
             if (!q) return h
-            const next: Holding = { ...h, ticker: key, price: q.price, currency: q.currency, priceAt: q.at }
+            const next: Holding = { ...h, ticker: key, price: q.price, currency: q.currency, priceAt: q.at, priceManual: undefined }
             if (h.qty !== undefined && h.qty > 0) next.value = round2(q.price * h.qty)
             return next
           })
@@ -140,7 +168,9 @@ export const usePortfolio = create<Store>()(
     }),
     {
       name: 'rebalance-v1',
-      version: 2,
+      version: 3,
+      // 새로 생긴 설정 항목이 저장된 데이터에 없어도 기본값으로 채운다 (하위 호환)
+      merge: mergePersisted,
       migrate: (persisted, version) => {
         const p = persisted as PortfolioData
         if (version < 2 && p?.settings) {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { usePortfolio } from './portfolio'
+import { mergePersisted, usePortfolio } from './portfolio'
 import type { PriceFile } from '../lib/prices'
 
 const file: PriceFile = {
@@ -46,5 +46,43 @@ describe('applyPrices', () => {
     const id = usePortfolio.getState().holdings[0].id
     usePortfolio.getState().updateHolding(id, { qty: 3, price: 178100 })
     expect(usePortfolio.getState().holdings[0].value).toBe(534_300)
+  })
+})
+
+describe('완료 시 보유 현황 반영', () => {
+  beforeEach(() => usePortfolio.getState().resetAll())
+  it('수량 모드는 주수, 금액 모드는 금액, 현금은 원화로 반영', () => {
+    const s = usePortfolio.getState()
+    s.updateSettings({ fxRate: 1000 })
+    s.addHolding({ name: 'A', currency: 'USD', targetPct: 50, value: 1000, qty: 10, price: 100 })
+    s.addHolding({ name: 'B', currency: 'KRW', targetPct: 50, value: 50000 })
+    s.setCash({ krw: 100000 })
+    const [a, b] = usePortfolio.getState().holdings
+    usePortfolio.getState().applyExecution(
+      [
+        { id: a.id, dShares: -3, dKRW: -300000 },
+        { id: b.id, dKRW: 20000 },
+      ],
+      280000,
+    )
+    const st = usePortfolio.getState()
+    expect(st.holdings[0].qty).toBe(7)
+    expect(st.holdings[0].value).toBe(700)
+    expect(st.holdings[1].value).toBe(70000)
+    expect(st.cash.krw).toBe(380000)
+  })
+})
+
+describe('하위 호환: 예전 저장 데이터', () => {
+  it('v2 데이터(새 설정 없음)를 불러와도 기본값이 채워지고 기존 값 유지', () => {
+    const old = { settings: { stockPct: 80, tolerance: 3 }, holdings: [{ id: 'x', name: 'QLD', currency: 'USD', targetPct: 100, value: 1 }], snapshots: [{ id: 's' }] }
+    const st = mergePersisted(old, usePortfolio.getState())
+    expect(st.settings.stockPct).toBe(80)
+    expect(st.settings.tolerance).toBe(3)
+    expect(st.settings.scope).toBe('combined')
+    expect(st.settings.orderUnit).toBe('whole')
+    expect(st.holdings[0].name).toBe('QLD')
+    expect(st.snapshots).toHaveLength(1)
+    expect(typeof st.applyExecution).toBe('function')
   })
 })

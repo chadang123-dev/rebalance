@@ -16,6 +16,8 @@ export interface Holding {
   ticker?: string
   /** 현재가 기준 시각 (자동 시세면 ISO 시각) */
   priceAt?: string
+  /** 현재가를 직접 입력함 (자동 시세가 들어오면 자동으로 해제) */
+  priceManual?: boolean
 }
 
 export type ScheduleRule =
@@ -44,6 +46,10 @@ export interface Settings {
   autoPrice: boolean
   /** 환율 기준 시각 */
   fxAt?: string
+  /** 리밸런싱 범위: 통합 / 주식 내부만 */
+  scope: 'combined' | 'inner'
+  /** 주문 단위: 정수 주수 / 소수점 */
+  orderUnit: 'whole' | 'fractional'
 }
 
 export interface Cash {

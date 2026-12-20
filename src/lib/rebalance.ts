@@ -32,6 +32,8 @@ export interface ActionRow {
   shares?: number
   /** 주수로 실제 체결했을 때 금액 (원화) */
   executedAmount?: number
+  /** 원화 환산 1주 가격 */
+  priceKRW?: number
   isCash: boolean
 }
 
@@ -102,6 +104,7 @@ function finish(assets: Asset[], total: number, newTotal: number, amounts: numbe
       amount,
       shares,
       executedAmount: shares !== undefined && a.priceKRW ? shares * a.priceKRW : undefined,
+      priceKRW: a.priceKRW,
       isCash: a.id === CASH_ID,
     }
   })
@@ -218,4 +221,125 @@ export function driftAlerts(lv: Levels, total: number, tolerance: number) {
     classOver: Math.abs(lv.stock.driftPp) >= tolerance,
     innerOver: lv.maxInner !== null && Math.abs(lv.maxInner.inDriftPp) >= tolerance,
   }
+}
+
+export type Scope = 'combined' | 'inner'
+export type OrderUnit = 'whole' | 'fractional'
+
+/**
+ * 주식 내부만 리밸런싱: 현금은 그대로 두고, 지금 주식 총액 안에서만 종목 비중을 맞춘다.
+ * (목표 비중을 "현재 주식 비중 × 종목 비율"로 바꿔 표준 계산을 그대로 쓴다)
+ */
+export function planInner(assets: Asset[]): Plan {
+  const total = assets.reduce((s, a) => s + a.current, 0)
+  const stocks = assets.filter((a) => a.id !== CASH_ID)
+  const stockNow = stocks.reduce((s, a) => s + a.current, 0)
+  const wSum = stocks.reduce((s, a) => s + a.weight, 0)
+  if (total <= 0 || stockNow <= 0 || wSum <= 0) return planStandard(assets)
+  const share = stockNow / total
+  return planStandard(
+    assets.map((a) => (a.id === CASH_ID ? { ...a, weight: 1 - share } : { ...a, weight: (share * a.weight) / wSum })),
+  )
+}
+
+export interface ExecRow extends InnerRow {
+  /** 실제 주문 주수 (+ 매수 / - 매도). 현재가가 없으면 undefined */
+  execShares?: number
+  /** 실제 주문 금액 (원화) */
+  execAmount: number
+  /** 실행 후 예상 금액 (원화) */
+  after: number
+  /** 실행 후 주식 내 예상 비중 */
+  inAfterPct: number
+  side: 'sell' | 'buy' | 'hold'
+}
+
+export interface Execution {
+  rows: ExecRow[]
+  cashBefore: number
+  /** 실행 후 예상 현금 (= 잔여 현금) */
+  cashAfter: number
+  /** 목표 현금과의 차이 (+면 목표보다 많이 남음) */
+  cashGap: number
+  stockAfter: number
+  totalAfter: number
+  stockAfterPct: number
+  cashAfterPct: number
+}
+
+const roundTo = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d
+
+/**
+ * 실제 주문 단위로 바꾼다.
+ * - 정수 주수: 매수는 내림, 매도는 반올림. 현금이 모자라면 가장 큰 매수부터 1주씩 줄인다.
+ * - 소수점: 소수 넷째 자리까지
+ * 매매 순서: 매도(큰 금액부터) → 매수(큰 금액부터) → 유지
+ */
+export function execute(plan: Plan, lv: Levels, unit: OrderUnit, threshold: number, deposit = 0): Execution {
+  const cashRow = plan.rows.find((r) => r.isCash)
+  const cashBefore = (cashRow?.current ?? 0) + Math.max(0, deposit)
+  const rows: ExecRow[] = lv.items.map((r) => {
+    const price = r.priceKRW
+    let execShares: number | undefined
+    let execAmount: number
+    if (Math.abs(r.amount) < threshold) {
+      execShares = price ? 0 : undefined
+      execAmount = 0
+    } else if (price) {
+      const raw = r.amount / price
+      execShares = unit === 'fractional' ? roundTo(raw, 4) : raw > 0 ? Math.floor(raw) : -Math.round(-raw)
+      execAmount = execShares * price
+    } else {
+      execAmount = Math.round(r.amount)
+    }
+    return { ...r, execShares, execAmount, after: 0, inAfterPct: 0, side: 'hold' }
+  })
+
+  const spend = () => rows.reduce((s, r) => s + r.execAmount, 0)
+  if (unit === 'whole') {
+    // 현금이 마이너스가 되지 않게 가장 큰 매수부터 1주씩 줄인다
+    for (let guard = 0; guard < 10_000 && cashBefore - spend() < -0.5; guard++) {
+      const buy = rows
+        .filter((r) => r.execShares !== undefined && r.execShares > 0)
+        .sort((a, b) => b.execAmount - a.execAmount)[0]
+      if (!buy) break
+      const price = buy.execAmount / buy.execShares!
+      buy.execShares! -= 1
+      buy.execAmount = buy.execShares! * price
+    }
+  }
+
+  const cashAfter = cashBefore - spend()
+  for (const r of rows) {
+    r.after = r.current + r.execAmount
+    r.side = Math.abs(r.execAmount) < 1 ? 'hold' : r.execAmount < 0 ? 'sell' : 'buy'
+  }
+  const stockAfter = rows.reduce((s, r) => s + r.after, 0)
+  for (const r of rows) r.inAfterPct = stockAfter > 0 ? (r.after / stockAfter) * 100 : 0
+  const totalAfter = stockAfter + cashAfter
+  const order = { sell: 0, buy: 1, hold: 2 }
+  rows.sort((a, b) => order[a.side] - order[b.side] || Math.abs(b.execAmount) - Math.abs(a.execAmount))
+  return {
+    rows,
+    cashBefore,
+    cashAfter,
+    cashGap: cashAfter - lv.cash.target,
+    stockAfter,
+    totalAfter,
+    stockAfterPct: totalAfter > 0 ? (stockAfter / totalAfter) * 100 : 0,
+    cashAfterPct: totalAfter > 0 ? (cashAfter / totalAfter) * 100 : 0,
+  }
+}
+
+/** 메모장·카톡용 매매 요약 */
+export function tradeSummary(ex: Execution, fmtWon: (n: number) => string): string {
+  const fmtShares = (n: number) => (Number.isInteger(n) ? `${n}` : n.toFixed(4).replace(/0+$/, ''))
+  const lines = ex.rows
+    .filter((r) => r.side !== 'hold')
+    .map((r) => {
+      const tag = r.side === 'sell' ? '[매도]' : '[매수]'
+      const qty = r.execShares !== undefined ? ` ${fmtShares(Math.abs(r.execShares))}주` : ''
+      return `${tag} ${r.name}${qty} (${r.side === 'sell' ? '−' : '+'}${fmtWon(Math.abs(r.execAmount))})`
+    })
+  return lines.length ? lines.join('\n') : '매매 없음'
 }

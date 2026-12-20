@@ -3,7 +3,9 @@ import { pickData, usePortfolio } from '../store/portfolio'
 import { Section, Segmented } from '../components/ui'
 import { stockWeightsSum } from '../lib/rebalance'
 import { buildIcs, downloadText } from '../lib/ics'
-import { backupFilename, exportJson, importJson } from '../lib/backup'
+import { backupFilename, exportJson, exportText, importJson, importText } from '../lib/backup'
+import { copyText } from '../lib/clipboard'
+import { Modal } from '../components/Modal'
 import { notificationsSupported, requestPermission } from '../lib/notify'
 import { TICKERS_EDIT_URL } from '../lib/prices'
 import { dDayLabel, describeRule, todayISO } from '../lib/schedule'
@@ -20,6 +22,8 @@ export function SettingsPage() {
   const diff = Math.round((100 - sum) * 100) / 100
   const fileRef = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState<string | null>(null)
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [pasted, setPasted] = useState('')
   const rule = settings.schedule
 
   const setRule = (kind: Kind) => {
@@ -232,6 +236,24 @@ export function SettingsPage() {
       </Section>
 
       <Section title="데이터 백업">
+        <div className="mb-4 rounded-xl bg-blue-50 p-3">
+          <div className="text-sm font-semibold text-blue-900">📱↔💻 텍스트로 기기 간 옮기기</div>
+          <p className="mt-1 text-xs text-blue-900/80">복사한 텍스트를 카톡 "나와의 채팅" 등으로 보낸 뒤, 다른 기기에서 붙여넣으면 그대로 옮겨져요.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              className="btn-primary"
+              onClick={async () => {
+                const ok = await copyText(exportText(pickData(usePortfolio.getState())))
+                setMsg(ok ? '백업 텍스트를 복사했어요. 메신저에 붙여넣어 보내세요.' : '복사에 실패했어요. JSON 내보내기를 써 주세요.')
+              }}
+            >
+              백업 텍스트 복사
+            </button>
+            <button className="btn-ghost" onClick={() => setPasteOpen(true)}>
+              텍스트 붙여넣기로 복원
+            </button>
+          </div>
+        </div>
         <p className="mb-3 text-xs text-slate-500">데이터는 이 브라우저에만 저장돼요. 브라우저 데이터를 지우거나 기기를 바꾸기 전에 꼭 JSON으로 내보내 두세요.</p>
         <div className="flex flex-wrap gap-2">
           <button className="btn-primary" onClick={() => downloadText(backupFilename(), exportJson(pickData(usePortfolio.getState())), 'application/json')}>
@@ -265,6 +287,42 @@ export function SettingsPage() {
         </div>
         {msg && <p className="mt-2 text-sm font-semibold text-slate-700">{msg}</p>}
       </Section>
+
+      {pasteOpen && (
+        <Modal title="텍스트 붙여넣기로 복원" onClose={() => setPasteOpen(false)}>
+          <p className="mb-2 text-xs text-slate-500">다른 기기에서 복사한 "RBN1:"로 시작하는 텍스트 전체를 붙여넣으세요. 지금 이 기기의 데이터는 덮어써져요.</p>
+          <textarea
+            className="field h-32 w-full text-left font-mono text-xs"
+            value={pasted}
+            onChange={(e) => setPasted(e.target.value)}
+            placeholder="RBN1:..."
+            aria-label="백업 텍스트"
+          />
+          <div className="mt-3 flex gap-2">
+            <button
+              className="btn-primary flex-1"
+              disabled={!pasted.trim()}
+              onClick={() => {
+                try {
+                  const data = importText(pasted)
+                  s.replaceAll(data)
+                  setMsg(`복원했어요: 종목 ${data.holdings.length}개, 스냅샷 ${data.snapshots.length}개`)
+                  setPasted('')
+                  setPasteOpen(false)
+                } catch (err) {
+                  setMsg((err as Error).message)
+                  setPasteOpen(false)
+                }
+              }}
+            >
+              복원
+            </button>
+            <button className="btn-ghost" onClick={() => setPasteOpen(false)}>
+              취소
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

@@ -42,3 +42,30 @@ export function importJson(text: string): PortfolioData {
     startedAt: typeof d.startedAt === 'string' ? d.startedAt : base.startedAt,
   }
 }
+
+const TEXT_PREFIX = 'RBN1:'
+
+/** 메신저로 옮기기 좋은 한 줄 텍스트 (UTF-8 JSON을 base64로) */
+export function exportText(data: PortfolioData): string {
+  const bytes = new TextEncoder().encode(exportJson(data))
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return TEXT_PREFIX + btoa(bin)
+}
+
+/** 백업 텍스트(RBN1:…) 또는 JSON 원문을 받아 복원 데이터로 */
+export function importText(text: string): PortfolioData {
+  const s = text.trim()
+  if (s.startsWith('{')) return importJson(s)
+  const i = s.indexOf(TEXT_PREFIX)
+  if (i < 0) throw new Error('백업 텍스트가 아닙니다. "RBN1:"로 시작하는 텍스트 전체를 붙여넣어 주세요.')
+  const b64 = s.slice(i + TEXT_PREFIX.length).replace(/\s+/g, '')
+  let json: string
+  try {
+    const bin = atob(b64)
+    json = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))
+  } catch {
+    throw new Error('백업 텍스트가 잘렸거나 손상됐어요. 처음부터 끝까지 전부 복사해 주세요.')
+  }
+  return importJson(json)
+}

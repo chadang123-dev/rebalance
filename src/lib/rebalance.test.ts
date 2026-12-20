@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildAssets, CASH_ID, driftAlerts, levels, needsRebalance, planDeposit, planStandard } from './rebalance'
+import { buildAssets, CASH_ID, driftAlerts, execute, levels, needsRebalance, planDeposit, planInner, planStandard, tradeSummary } from './rebalance'
 import { DEFAULT_SETTINGS } from './defaults'
 import type { Holding } from './types'
 
@@ -95,5 +95,49 @@ describe('levels (두 단계 분리)', () => {
   })
   it('경고는 단계별로 판단', () => {
     expect(driftAlerts(lv, 1000, 5)).toEqual({ classOver: false, innerOver: true })
+  })
+})
+
+describe('주식 내부만 리밸런싱', () => {
+  it('현금은 그대로, 매도 합계 = 매수 합계', () => {
+    const assets = buildAssets([H('A', 50, 700), H('B', 50, 300)], { krw: 500, usd: 0 }, DEFAULT_SETTINGS)
+    const p = planInner(assets)
+    const cash = p.rows.find((r) => r.isCash)!
+    expect(cash.amount).toBeCloseTo(0)
+    expect(p.rows[0].amount).toBeCloseTo(-200)
+    expect(p.rows[1].amount).toBeCloseTo(200)
+  })
+})
+
+describe('execute (실제 주문 단위)', () => {
+  const s = { ...DEFAULT_SETTINGS, inputMode: 'shares' as const }
+  const mk = () => buildAssets([H('A', 50, 6000, { price: 100 }), H('B', 50, 3000, { price: 70 })], { krw: 1000, usd: 0 }, s)
+  it('정수 주수: 매도 먼저 정렬, 잔여 현금과 실행 후 비중', () => {
+    const plan = planStandard(mk()) // 총 10000, A 목표 3750, B 3750, 현금 2500
+    const ex = execute(plan, levels(plan), 'whole', 1)
+    expect(ex.rows[0].id).toBe('A')
+    expect(ex.rows[0].execShares).toBe(-23) // -2250/100 = -22.5 → 반올림 -23
+    expect(ex.rows[1].execShares).toBe(10) // 750/70 = 10.7 → 내림 10
+    expect(ex.cashAfter).toBeCloseTo(1000 + 2300 - 700)
+    expect(ex.totalAfter).toBeCloseTo(10000)
+    expect(ex.rows[0].inAfterPct + ex.rows[1].inAfterPct).toBeCloseTo(100)
+  })
+  it('소수점 허용: 목표에 거의 정확히', () => {
+    const plan = planStandard(mk())
+    const ex = execute(plan, levels(plan), 'fractional', 1)
+    expect(ex.rows.find((r) => r.id === 'B')!.execShares).toBeCloseTo(10.7143, 4)
+    expect(ex.cashAfter).toBeCloseTo(2500, 0)
+  })
+  it('정수 주수에서 현금이 모자라면 매수를 줄임', () => {
+    const assets = buildAssets([H('A', 100, 0, { price: 300 })], { krw: 1000, usd: 0 }, { ...s, stockPct: 100 })
+    const plan = planStandard(assets) // A 1000원어치 매수 → 3주(900)
+    const ex = execute(plan, levels(plan), 'whole', 1)
+    expect(ex.rows[0].execShares).toBe(3)
+    expect(ex.cashAfter).toBeCloseTo(100)
+  })
+  it('매매 요약', () => {
+    const plan = planStandard(mk())
+    const txt = tradeSummary(execute(plan, levels(plan), 'whole', 1), (n) => `${Math.round(n)}원`)
+    expect(txt).toBe('[매도] A 23주 (−2300원)\n[매수] B 10주 (+700원)')
   })
 })

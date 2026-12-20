@@ -229,10 +229,12 @@ function HoldingRow({
           <div>
             <span className="label">
               현재가{' '}
-              {h.ticker && h.priceAt ? (
+              {h.priceManual && h.price ? (
+                <span className="text-violet-600">수동 입력{h.ticker ? ' · 시세 오면 자동 전환' : ''}</span>
+              ) : h.ticker && h.priceAt ? (
                 <span className="text-emerald-600">자동 {formatAt(h.priceAt)}</span>
               ) : waiting ? (
-                <span className="text-amber-600">시세 대기 중</span>
+                <span className="text-amber-600">시세 대기 · 직접 입력 가능</span>
               ) : h.ticker ? (
                 <span className="text-slate-400">불러오는 중…</span>
               ) : (
@@ -240,12 +242,13 @@ function HoldingRow({
               )}
             </span>
             <NumberInput
+              className={waiting && !h.price ? 'rounded-xl ring-2 ring-amber-300' : ''}
               ariaLabel={`${h.name} 현재가`}
               value={h.price ?? 0}
               decimals={usd ? 2 : 0}
               suffix={usd ? '$' : '원'}
               placeholder="현재가"
-              onChange={(n) => update(h.id, { price: n, qty: h.qty ?? 0, priceAt: undefined })}
+              onChange={(n) => update(h.id, { price: n, qty: h.qty ?? 0, priceAt: undefined, priceManual: n > 0 ? true : undefined })}
             />
           </div>
           <div className="col-span-2 flex justify-end gap-2 text-sm tabular-nums">

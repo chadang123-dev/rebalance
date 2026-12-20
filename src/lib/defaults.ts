@@ -11,6 +11,8 @@ export const DEFAULT_SETTINGS: Settings = {
   inputUnit: 'won',
   notify: false,
   autoPrice: true,
+  scope: 'combined',
+  orderUnit: 'whole',
 }
 
 export function newId(): string {
