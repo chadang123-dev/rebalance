@@ -38,6 +38,7 @@ npm run build && npm run preview   # 배포본 미리보기
 
 브라우저에만 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 설정 → **JSON 내보내기**로 백업하세요.
 
-## 홈 화면에 추가
+## 핸드폰에서 쓰기
 
-배포 주소(또는 같은 와이파이에서 `npm run dev -- --host`)를 휴대폰 브라우저로 열고 "홈 화면에 추가".
+https://chadang123-dev.github.io/rebalance/ 를 핸드폰 브라우저로 열고 "홈 화면에 추가"(아이폰: Safari 공유 버튼, 안드로이드: Chrome 메뉴)하면 앱처럼 쓸 수 있습니다.
+main에 푸시하면 GitHub Actions가 자동으로 다시 배포합니다.

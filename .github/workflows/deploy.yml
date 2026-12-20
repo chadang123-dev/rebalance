@@ -1,8 +1,8 @@
-# GitHub Pages 배포 (수동 실행)
-# private 저장소의 Pages는 GitHub Pro 이상에서만 됩니다.
-# Settings → Pages → Source: GitHub Actions 로 바꾼 뒤 Actions 탭에서 실행하세요.
+# GitHub Pages 배포: main에 푸시하면 자동 배포
 name: Deploy to GitHub Pages
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
