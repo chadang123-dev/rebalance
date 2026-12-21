@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoPrice: true,
   scope: 'combined',
   orderUnit: 'whole',
+  theme: 'system',
 }
 
 export function newId(): string {

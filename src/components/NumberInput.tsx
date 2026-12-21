@@ -52,7 +52,7 @@ export function NumberInput({ value, onChange, scale = 1, decimals = 0, suffix, 
         enterKeyHint="next"
         autoComplete="off"
         style={suffix ? { paddingRight: `calc(${suffix.length * 0.75}rem + 1rem)` } : undefined}
-        className={`field ${invalid ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-100' : ''}`}
+        className={`field ${invalid ? 'ring-2 ring-danger/60 focus:ring-danger/60' : ''}`}
         placeholder={placeholder}
         value={shown}
         onFocus={(e) => {
@@ -75,7 +75,7 @@ export function NumberInput({ value, onChange, scale = 1, decimals = 0, suffix, 
           else e.currentTarget.blur()
         }}
       />
-      {suffix && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">{suffix}</span>}
+      {suffix && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-3">{suffix}</span>}
     </div>
   )
 }

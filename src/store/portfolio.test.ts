@@ -81,6 +81,7 @@ describe('하위 호환: 예전 저장 데이터', () => {
     expect(st.settings.tolerance).toBe(3)
     expect(st.settings.scope).toBe('combined')
     expect(st.settings.orderUnit).toBe('whole')
+    expect(st.settings.theme).toBe('system')
     expect(st.holdings[0].name).toBe('QLD')
     expect(st.snapshots).toHaveLength(1)
     expect(typeof st.applyExecution).toBe('function')

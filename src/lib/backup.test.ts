@@ -16,6 +16,7 @@ describe('백업 텍스트', () => {
     expect(d.settings.stockPct).toBe(80)
     expect(d.settings.scope).toBe('combined')
     expect(d.settings.orderUnit).toBe('whole')
+    expect(d.settings.theme).toBe('system')
   })
   it('잘린 텍스트는 오류', () => {
     expect(() => importText('RBN1:@@@')).toThrow()

@@ -29,6 +29,7 @@ export type ScheduleRule =
 
 export type InputMode = 'simple' | 'shares'
 export type InputUnit = 'won' | 'man'
+export type Theme = 'system' | 'light' | 'dark'
 
 export interface Settings {
   /** 전체 자산 중 주식 목표 비중 (%) */
@@ -50,6 +51,8 @@ export interface Settings {
   scope: 'combined' | 'inner'
   /** 주문 단위: 정수 주수 / 소수점 */
   orderUnit: 'whole' | 'fractional'
+  /** 화면 테마 */
+  theme: Theme
 }
 
 export interface Cash {

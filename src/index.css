@@ -1,16 +1,111 @@
 @import "tailwindcss";
 
+/* ── 색 토큰: 라이트 기본값, [data-theme=dark]에서 덮어씀 ── */
 :root {
   color-scheme: light;
-  font-family: Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
-  /* 차트 색 (dataviz 기본 팔레트 slot 1·2 + 중립) */
-  --series-1: #257de0;
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+
+  --c-canvas: #f2f4f6;
+  --c-surface: #ffffff;
+  --c-surface-2: #f2f4f6;
+  --c-line: #e5e8eb;
+  --c-ink: #191f28;
+  --c-ink-2: #4e5968;
+  --c-ink-3: #8b95a1;
+  --c-brand: #3182f6;
+  --c-brand-soft: #e8f3ff;
+  /* 매수 빨강 / 매도 파랑 (국내 증권사 관례) */
+  --c-buy: #e42939;
+  --c-buy-soft: #fff0f1;
+  --c-sell: #1b64da;
+  --c-sell-soft: #e8f3ff;
+  --c-warn: #c76b00;
+  --c-warn-soft: #fff5e1;
+  --c-ok: #0e9150;
+  --c-ok-soft: #e7f8ee;
+  --c-danger: #e5484d;
+  --c-danger-soft: #ffeef0;
+  --c-shadow: 0 1px 3px rgb(0 0 0 / 0.04), 0 1px 2px rgb(0 0 0 / 0.03);
+
+  /* 차트 */
+  --series-1: #3182f6;
   --series-2: #f47230;
-  --neutral-bar: #c3cad5;
+  --neutral-bar: #d1d6db;
+  --axis: #8b95a1;
+  --grid: #eef0f3;
+  /* 도넛 종목 색 (dataviz 범주 팔레트, 주황은 현금 전용이라 건너뜀 · 검증 완료) */
+  --cat-1: #3182f6;
+  --cat-2: #00b894;
+  --cat-3: #f2a600;
+  --cat-4: #ee7fac;
+  --cat-5: #008a17;
+  --cat-6: #6a4ce2;
+  --cat-other: #b0b8c1;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --c-canvas: #101113;
+  --c-surface: #1c1d21;
+  --c-surface-2: #2a2c31;
+  --c-line: #33363c;
+  --c-ink: #f2f4f6;
+  --c-ink-2: #b0b8c1;
+  --c-ink-3: #7e8691;
+  --c-brand: #4c94ff;
+  --c-brand-soft: rgb(76 148 255 / 0.16);
+  --c-buy: #ff5f6b;
+  --c-buy-soft: rgb(255 95 107 / 0.15);
+  --c-sell: #5c9dff;
+  --c-sell-soft: rgb(92 157 255 / 0.16);
+  --c-warn: #ffb547;
+  --c-warn-soft: rgb(255 181 71 / 0.13);
+  --c-ok: #3dd68c;
+  --c-ok-soft: rgb(61 214 140 / 0.13);
+  --c-danger: #ff6369;
+  --c-danger-soft: rgb(255 99 105 / 0.14);
+  --c-shadow: none;
+
+  --series-1: #4c94ff;
+  --series-2: #e76624;
+  --neutral-bar: #3d4047;
+  --axis: #7e8691;
+  --grid: #2a2c31;
+  --cat-1: #4c94ff;
+  --cat-2: #00a888;
+  --cat-3: #d28e05;
+  --cat-4: #e24d8b;
+  --cat-5: #0aac23;
+  --cat-6: #9887ef;
+  --cat-other: #5b616b;
+}
+
+@theme inline {
+  --color-canvas: var(--c-canvas);
+  --color-surface: var(--c-surface);
+  --color-surface-2: var(--c-surface-2);
+  --color-line: var(--c-line);
+  --color-ink: var(--c-ink);
+  --color-ink-2: var(--c-ink-2);
+  --color-ink-3: var(--c-ink-3);
+  --color-brand: var(--c-brand);
+  --color-brand-soft: var(--c-brand-soft);
+  --color-buy: var(--c-buy);
+  --color-buy-soft: var(--c-buy-soft);
+  --color-sell: var(--c-sell);
+  --color-sell-soft: var(--c-sell-soft);
+  --color-warn: var(--c-warn);
+  --color-warn-soft: var(--c-warn-soft);
+  --color-ok: var(--c-ok);
+  --color-ok-soft: var(--c-ok-soft);
+  --color-danger: var(--c-danger);
+  --color-danger-soft: var(--c-danger-soft);
+  --color-cash: var(--series-2);
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply bg-canvas text-ink antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
 input[type='number']::-webkit-inner-spin-button,
@@ -20,20 +115,21 @@ input[type='number']::-webkit-outer-spin-button {
 }
 
 @utility card {
-  @apply rounded-2xl border border-slate-200 bg-white p-4 shadow-sm;
+  @apply rounded-3xl bg-surface p-5;
+  box-shadow: var(--c-shadow);
 }
 @utility btn {
-  @apply inline-flex items-center justify-center gap-1 rounded-xl px-3 py-2 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-40;
+  @apply inline-flex items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-sm font-semibold transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40;
 }
 @utility btn-primary {
-  @apply btn bg-blue-700 text-white hover:bg-blue-800;
+  @apply btn bg-brand text-white hover:brightness-95;
 }
 @utility btn-ghost {
-  @apply btn border border-slate-200 bg-white text-slate-700 hover:bg-slate-50;
+  @apply btn bg-surface-2 text-ink-2 hover:text-ink;
 }
 @utility field {
-  @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-right tabular-nums outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100;
+  @apply w-full rounded-2xl bg-surface-2 px-3.5 py-2.5 text-right text-ink tabular-nums outline-none transition placeholder:text-ink-3 focus:bg-surface focus:ring-2 focus:ring-brand/50;
 }
 @utility label {
-  @apply text-xs font-medium text-slate-500;
+  @apply text-xs font-medium text-ink-3;
 }

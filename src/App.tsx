@@ -9,13 +9,14 @@ import { maybeNotify } from './lib/notify'
 import { fetchPrices } from './lib/prices'
 import { dDayLabel, todayISO } from './lib/schedule'
 import { formatPp } from './lib/money'
+import { Icon, type IconName } from './components/Icon'
 
 const TABS = [
-  { id: 'input', label: '입력', icon: '✎' },
-  { id: 'rebalance', label: '리밸런싱', icon: '⇄' },
-  { id: 'dashboard', label: '대시보드', icon: '▤' },
-  { id: 'settings', label: '설정', icon: '⚙' },
-] as const
+  { id: 'input', label: '입력', icon: 'pencil' },
+  { id: 'rebalance', label: '리밸런싱', icon: 'swap' },
+  { id: 'dashboard', label: '대시보드', icon: 'chart' },
+  { id: 'settings', label: '설정', icon: 'settings' },
+] as const satisfies readonly { id: string; label: string; icon: IconName }[]
 type Tab = (typeof TABS)[number]['id']
 
 const readHash = (): Tab => {
@@ -32,6 +33,20 @@ export default function App() {
   const hasData = plan.total > 0
   const autoPrice = usePortfolio((s) => s.settings.autoPrice)
   const tickersKey = usePortfolio((s) => s.holdings.map((h) => h.ticker ?? '').join(','))
+  const theme = usePortfolio((s) => s.settings.theme)
+
+  // 테마: 시스템 설정을 따르거나 라이트/다크 고정
+  useEffect(() => {
+    const mq = matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      const dark = theme === 'dark' || (theme === 'system' && mq.matches)
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#101113' : '#f2f4f6')
+    }
+    apply()
+    mq.addEventListener('change', apply)
+    return () => mq.removeEventListener('change', apply)
+  }, [theme])
 
   // 앱을 열 때, 다시 화면으로 돌아올 때, 종목코드가 바뀔 때 시세 반영
   useEffect(() => {
@@ -78,53 +93,60 @@ export default function App() {
   }, [toast])
 
   return (
-    <div className="min-h-dvh md:pl-56">
+    <div className="min-h-dvh md:pl-60">
       {/* PC 사이드바 */}
-      <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col border-r border-slate-200 bg-white p-4 md:flex">
-        <div className="mb-6 flex items-center gap-2 text-lg font-extrabold">
-          <img src="./icon.svg" alt="" className="h-7 w-7" /> 리밸런싱 노트
+      <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col bg-surface px-4 py-6 md:flex">
+        <div className="mb-8 flex items-center gap-2.5 px-2 text-lg font-extrabold tracking-tight">
+          <img src="./icon.svg" alt="" className="h-8 w-8 rounded-xl" /> 리밸런싱 노트
         </div>
         <nav className="space-y-1">
           {TABS.map((t) => (
             <button
               key={t.id}
               onClick={() => go(t.id)}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold ${tab === t.id ? 'bg-blue-50 text-blue-800' : 'text-slate-600 hover:bg-slate-50'}`}
+              aria-current={tab === t.id ? 'page' : undefined}
+              className={`flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-[15px] font-semibold transition ${tab === t.id ? 'bg-brand-soft text-brand' : 'text-ink-2 hover:bg-surface-2'}`}
             >
-              <span className="w-4 text-center">{t.icon}</span>
+              <Icon name={t.icon} size={20} />
               {t.label}
             </button>
           ))}
         </nav>
-        <p className="mt-auto text-[11px] leading-relaxed text-slate-400">데이터는 이 브라우저에만 저장됩니다. 설정 → JSON 내보내기로 백업하세요.</p>
+        <p className="mt-auto px-2 text-[11px] leading-relaxed text-ink-3">데이터는 이 브라우저에만 저장됩니다. 설정 → JSON 내보내기로 백업하세요.</p>
       </aside>
 
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] backdrop-blur">
+      <header className="sticky top-0 z-20 bg-canvas/85 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+0.9rem)] backdrop-blur-md">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2">
-          <h1 className="text-base font-extrabold md:text-lg">{TABS.find((t) => t.id === tab)?.label}</h1>
+          <h1 className="text-[22px] font-extrabold tracking-tight">{TABS.find((t) => t.id === tab)?.label}</h1>
           <div className="flex flex-wrap gap-1.5">
             {hasData && drift && (
-              <button onClick={() => go('rebalance')} className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800 ring-1 ring-amber-300">
-                ⚠ 리밸런싱 필요 ·{' '}
+              <button onClick={() => go('rebalance')} className="inline-flex items-center gap-1 rounded-full bg-warn-soft px-3 py-1.5 text-xs font-bold text-warn">
+                <Icon name="alert" size={14} />
+                리밸런싱 필요 ·{' '}
                 {classOver ? `주식 ${formatPp(lv.stock.driftPp)}` : `${lv.maxInner?.name} ${formatPp(lv.maxInner?.inDriftPp ?? 0)}`}
                 {classOver && innerOver ? ' 외' : ''}
               </button>
             )}
             {hasData && !drift && (
-              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200">✓ 허용 범위 (±{tolerance}%p)</span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-ok-soft px-3 py-1.5 text-xs font-bold text-ok">
+                <Icon name="check" size={14} strokeWidth={2.4} />
+                허용 범위 (±{tolerance}%p)
+              </span>
             )}
             <span
-              className={`rounded-full px-2.5 py-1 text-xs font-bold ring-1 ${
-                daysLeft <= 0 ? 'bg-rose-50 text-rose-700 ring-rose-200' : daysLeft <= 3 ? 'bg-amber-50 text-amber-800 ring-amber-200' : 'bg-slate-50 text-slate-600 ring-slate-200'
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold ${
+                daysLeft <= 0 ? 'bg-danger-soft text-danger' : daysLeft <= 3 ? 'bg-warn-soft text-warn' : 'bg-surface text-ink-2'
               }`}
               title={`다음 리밸런싱 ${todayISO(due)}`}
             >
-              ⏰ {dDayLabel(daysLeft)}
+              <Icon name="clock" size={14} />
+              {dDayLabel(daysLeft)}
             </span>
           </div>
         </div>
         {daysLeft <= 3 && (
-          <div className="mx-auto mt-2 max-w-3xl rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <div className="mx-auto mt-2.5 flex max-w-3xl items-center gap-2 rounded-2xl bg-warn-soft px-4 py-2.5 text-xs font-medium text-warn">
+            <Icon name="calendar" size={15} />
             {daysLeft < 0
               ? `리밸런싱 예정일(${todayISO(due)})이 ${-daysLeft}일 지났어요. 잔고를 입력하고 완료 처리해 주세요.`
               : daysLeft === 0
@@ -134,7 +156,7 @@ export default function App() {
         )}
       </header>
 
-      <main className="mx-auto max-w-3xl px-3 py-4 pb-24 md:pb-8">
+      <main className="mx-auto max-w-3xl px-4 py-3 pb-28 md:pb-10">
         {tab === 'input' && (
           <InputPage
             onSaved={() => {
@@ -144,22 +166,34 @@ export default function App() {
           />
         )}
         {tab === 'rebalance' && <RebalancePage />}
-        {tab === 'dashboard' && (<Suspense fallback={<div className="card text-sm text-slate-500">차트 불러오는 중…</div>}><DashboardPage /></Suspense>)}
+        {tab === 'dashboard' && (
+          <Suspense fallback={<div className="card text-sm text-ink-3">차트 불러오는 중…</div>}>
+            <DashboardPage />
+          </Suspense>
+        )}
         {tab === 'settings' && <SettingsPage />}
       </main>
 
       {/* 모바일 하단 탭 */}
-      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
         {TABS.map((t) => (
-          <button key={t.id} onClick={() => go(t.id)} className={`flex h-16 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${tab === t.id ? 'text-blue-700' : 'text-slate-500'}`}>
-            <span className="text-lg leading-none">{t.icon}</span>
+          <button
+            key={t.id}
+            onClick={() => go(t.id)}
+            aria-current={tab === t.id ? 'page' : undefined}
+            className={`flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${tab === t.id ? 'text-brand' : 'text-ink-3'}`}
+          >
+            <Icon name={t.icon} size={22} strokeWidth={tab === t.id ? 2.2 : 1.9} />
             {t.label}
           </button>
         ))}
       </nav>
 
       {toast && (
-        <div className="fixed bottom-24 left-1/2 z-30 md:bottom-8 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-lg">{toast}</div>
+        <div className="fixed bottom-24 left-1/2 z-30 inline-flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-ink px-4 py-2.5 text-sm font-semibold text-canvas shadow-lg md:bottom-8 md:ml-30">
+          <Icon name="check" size={16} strokeWidth={2.4} />
+          {toast}
+        </div>
       )}
     </div>
   )
